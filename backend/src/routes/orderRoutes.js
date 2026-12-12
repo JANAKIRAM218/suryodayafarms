@@ -1,24 +1,19 @@
 import express from 'express';
 import crypto from 'crypto';
-import Razorpay from 'razorpay';
+
 import prisma from '../utils/db.js';
 import { protect } from '../middlewares/authMiddleware.js';
 import { mapCartItem, mapWishlistItem, mapOrder } from '../utils/productMapper.js';
 import { syncService } from '../services/shiprocket/sync.service.js';
 import { ordersService } from '../services/shiprocket/orders.service.js';
+import { getRazorpayClient, getRazorpayKeyId } from '../utils/razorpay.js';
 
 const router = express.Router();
 
-const razorpayKeyId = process.env.RAZORPAY_KEY_ID || 'rzp_live_TKPje1gjpvHTve';
-const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET || 'EQ7HfH1H5MRvb44z48C7w93X';
+const razorpayKeyId = getRazorpayKeyId();
 const isLiveMode = razorpayKeyId.startsWith('rzp_live_');
 
-console.log(`[Razorpay Audit Mode Check]: ${isLiveMode ? 'LIVE' : 'TEST'} | Key ID: ${razorpayKeyId} | Secret Configured: ${!!razorpayKeySecret}`);
-
-const razorpay = new Razorpay({
-  key_id: razorpayKeyId,
-  key_secret: razorpayKeySecret,
-});
+console.log(`[Razorpay Audit Mode Check]: ${isLiveMode ? 'LIVE' : 'TEST'} | Secret Configured: ${!!process.env.RAZORPAY_KEY_SECRET}`);
 
 export const mapOrderLogistics = (order) => {
   if (!order) return null;
@@ -443,7 +438,7 @@ router.post('/checkout', protect, async (req, res, next) => {
     try {
       console.log(`[Razorpay Order Create Attempt]: Amount: ₹${totalAmount} (${amountInPaise} paise) | Currency: INR | Receipt: ${orderNumber} | Mode: ${isLiveMode ? 'LIVE' : 'TEST'}`);
       
-      rzpOrder = await razorpay.orders.create({
+      rzpOrder = await getRazorpayClient().orders.create({
         amount: amountInPaise,
         currency: 'INR',
         receipt: orderNumber,
@@ -567,7 +562,14 @@ router.post('/verify-payment', protect, async (req, res, next) => {
     }
 
     // Verify HMAC SHA256 signature using Razorpay Secret
-    const secret = razorpayKeySecret;
+    const secret = process.env.RAZORPAY_KEY_SECRET;
+    if (!secret) {
+      return res.status(503).json({
+        success: false,
+        message: 'Payment verification is not configured.'
+      });
+    }
+
     const body = razorpayOrderId + '|' + razorpayPaymentId;
     const expectedSignature = crypto
       .createHmac('sha256', secret)

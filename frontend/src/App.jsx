@@ -1,4 +1,4 @@
-import React, { useEffect, lazy, Suspense } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 
 // Import Global State Stores
@@ -33,14 +33,9 @@ import GlobalFeedback from './components/GlobalFeedback';
 
 export default function App() {
   // Global Store Bindings
-  const { checkAuth, isAuthenticated } = useAuthStore();
+  const { isAuthenticated } = useAuthStore();
   const { fetchCart } = useCartStore();
   const { fetchWishlist } = useWishlistStore();
-
-  // Validate active session on mount
-  useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
 
   // Sync cart and wishlist when authenticated
   useEffect(() => {

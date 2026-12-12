@@ -1,11 +1,12 @@
 import axios from 'axios';
 
 const getApiBaseUrl = () => {
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-    return 'http://localhost:5000/api';
-  }
-  const envUrl = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? "https://suryodayafarms.onrender.com" : "http://localhost:5000");
-  return envUrl.endsWith('/api') ? envUrl : `${envUrl}/api`;
+  const envUrl = import.meta.env.VITE_API_URL;
+  const fallbackUrl = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ? 'http://localhost:5000'
+    : 'https://suryodayafarms.onrender.com';
+  const apiUrl = envUrl || fallbackUrl;
+  return apiUrl.endsWith('/api') ? apiUrl : `${apiUrl}/api`;
 };
 
 const baseURL = getApiBaseUrl();

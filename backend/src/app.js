@@ -38,16 +38,18 @@ app.get("/products", (req, res) => {
 app.use(helmet());
 
 // 2. Cross-Origin Resource Sharing with Cookie Credentials
-const allowedOrigins = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(',').map(o => o.trim())
-  : ['http://localhost:5173'];
+const configuredOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map(o => o.trim()).filter(Boolean)
+  : [];
+const allowedOrigins = new Set([
+  ...configuredOrigins,
+  'https://suryodayafarms.com',
+  'https://www.suryodayafarms.com',
+]);
 
-// Ensure production domains are always allowed
-if (!allowedOrigins.includes('https://suryodayafarms.com')) {
-  allowedOrigins.push('https://suryodayafarms.com');
-}
-if (!allowedOrigins.includes('https://www.suryodayafarms.com')) {
-  allowedOrigins.push('https://www.suryodayafarms.com');
+if (process.env.NODE_ENV !== 'production') {
+  allowedOrigins.add('http://localhost:5173');
+  allowedOrigins.add('http://127.0.0.1:5173');
 }
 
 app.use(cors({
@@ -55,15 +57,12 @@ app.use(cors({
     // Allow server-to-server or REST client requests with no origin
     if (!origin) return callback(null, true);
     
-    const isNgrok = origin.match(/^https?:\/\/[a-zA-Z0-9.-]+\.ngrok-free\.(dev|app)$/) ||
-                    origin.match(/^https?:\/\/[a-zA-Z0-9.-]+\.ngrok\.io$/);
-    const isLocalhost = origin.match(/^https?:\/\/localhost:\d+$/) ||
-                        origin.match(/^https?:\/\/127\.0\.0\.1:\d+$/);
-
-    if (allowedOrigins.indexOf(origin) !== -1 || allowedOrigins.includes('*') || isNgrok || isLocalhost) {
+    if (allowedOrigins.has(origin)) {
       return callback(null, true);
     } else {
-      return callback(new Error(`Origin ${origin} not allowed by CORS`));
+      const corsError = new Error('Origin not allowed by CORS');
+      corsError.statusCode = 403;
+      return callback(corsError);
     }
   },
   credentials: true,
@@ -85,6 +84,16 @@ const limiter = rateLimit({
   message: { message: 'Too many requests from this IP, please try again later.' }
 });
 app.use('/api/', limiter);
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: { success: false, message: 'Too many authentication attempts. Please try again later.' }
+});
+app.use('/api/auth', authLimiter);
 
 // 5. System Health Check
 app.get('/health', (req, res) => {
@@ -120,9 +129,11 @@ app.use((err, req, res, next) => {
     console.error(err.stack);
   }
 
+  const message = statusCode >= 500 ? 'Internal Server Error' : err.message;
+
   res.status(statusCode).json({
     success: false,
-    message: err.message || 'Internal Server Error',
+    message,
     stack: process.env.NODE_ENV === 'development' ? err.stack : undefined
   });
 });

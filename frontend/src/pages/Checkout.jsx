@@ -215,11 +215,14 @@ export default function Checkout() {
       });
 
       const rzpOrderId = response.orderId || response.razorpayOrderId;
-      const razorpayKey = response.key || response.razorpayKeyId || import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_live_TKPje1gjpvHTve';
+      const razorpayKey = response.key || response.razorpayKeyId;
       const orderAmount = response.amount !== undefined ? response.amount : response.totalAmount;
 
       if (!response || !rzpOrderId || !rzpOrderId.startsWith('order_')) {
         throw new Error(`Server returned invalid Razorpay Order ID.`);
+      }
+      if (!razorpayKey) {
+        throw new Error('Payment gateway is not configured.');
       }
 
       useFeedbackStore.getState().hideLoader();

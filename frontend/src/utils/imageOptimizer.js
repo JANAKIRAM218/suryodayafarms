@@ -16,7 +16,11 @@ export const resolveImageUrl = (url) => {
   }
 
   // Prepend backend URL for relative paths
-  const backendHost = (import.meta.env.VITE_API_URL || (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://suryodayafarms.onrender.com')).replace(/\/api\/?$/, '');
+  const isLocalHost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  const backendHost = (isLocalHost
+    ? 'http://localhost:5000'
+    : (import.meta.env.VITE_API_URL || 'https://suryodayafarms.onrender.com')
+  ).replace(/\/api\/?$/, '');
   const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${backendHost}${cleanPath}`;
 };
@@ -74,7 +78,7 @@ export const getOptimizedImageUrl = (url, options = {}) => {
       if (width) parsedUrl.searchParams.set('w', width.toString());
       if (height) parsedUrl.searchParams.set('h', height.toString());
       return parsedUrl.toString();
-    } catch (e) {
+    } catch {
       return resolved;
     }
   }
@@ -122,7 +126,7 @@ export const getUnsplashSrcSet = (url, options = {}) => {
         return `${parsedUrl.toString()} ${w}w`;
       })
       .join(', ');
-  } catch (e) {
+  } catch {
     return undefined;
   }
 };
@@ -147,12 +151,27 @@ export const getImageSrcSet = (url, options = {}) => {
  * Global image error handler helper
  */
 export const handleImageError = (e, fallbackUrl = DEFAULT_FALLBACK_IMAGE) => {
-  const failedUrl = e.target.src;
+  const image = e?.currentTarget || e?.target;
+  if (!image || image.dataset.imageFallbackApplied === 'true') return;
+
+  const failedUrl = image.src;
   console.warn(`[Image Render Audit]: Image failed to load -> "${failedUrl}". Replacing with fallback placeholder.`);
-  if (e.target.src !== fallbackUrl) {
-    e.target.src = fallbackUrl;
-    e.target.srcset = '';
-  }
+  image.dataset.imageFallbackApplied = 'true';
+  image.removeAttribute('srcset');
+  image.src = fallbackUrl;
+};
+
+let imageFallbackInstalled = false;
+
+export const installGlobalImageFallback = () => {
+  if (typeof document === 'undefined' || imageFallbackInstalled) return;
+
+  imageFallbackInstalled = true;
+  document.addEventListener('error', (event) => {
+    if (event.target instanceof HTMLImageElement) {
+      handleImageError(event, DEFAULT_FALLBACK_IMAGE);
+    }
+  }, true);
 };
 
 

@@ -41,7 +41,10 @@ const sendTokenResponse = (user, statusCode, req, res) => {
 
 // 1. SECURE EMAIL REGISTER
 router.post('/register', async (req, res, next) => {
-  const { name, email, password } = req.body;
+  const body = req.body || {};
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
 
   try {
     if (!name || !email || !password) {
@@ -56,9 +59,12 @@ router.post('/register', async (req, res, next) => {
     if (password.length < 6) {
       return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long.' });
     }
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+      return res.status(400).json({ success: false, message: 'Password must be 72 bytes or fewer.' });
+    }
 
     const existingUser = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() }
+      where: { email }
     });
 
     if (existingUser) {
@@ -71,7 +77,7 @@ router.post('/register', async (req, res, next) => {
     const user = await prisma.user.create({
       data: {
         name,
-        email: email.toLowerCase(),
+        email,
         passwordHash,
         role: 'CUSTOMER'
       }
@@ -89,10 +95,12 @@ router.post('/register', async (req, res, next) => {
       console.error('Failed to create welcome notification:', notifError);
     }
 
-    console.log(`[Express Backend] Auto-created User Profile: ${user.email}`);
     sendTokenResponse(user, 201, req, res);
 
   } catch (error) {
+    if (error?.code === 'P2002') {
+      return res.status(400).json({ success: false, message: 'This email is already registered.' });
+    }
     console.error('[Express Backend Register Error]', error);
     next(error);
   }
@@ -100,38 +108,30 @@ router.post('/register', async (req, res, next) => {
 
 // 2. SECURE EMAIL LOGIN
 router.post('/login', async (req, res, next) => {
-  const { email, password } = req.body;
-
-  console.log(`[Express Backend Auth Audit] Login request received for email: ${email}`);
+  const body = req.body || {};
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
 
   try {
     if (!email || !password) {
-      console.warn(`[Express Backend Auth Audit] Login failed: Missing email or password.`);
       return res.status(400).json({ success: false, message: 'Email and password are required.' });
     }
 
     const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() }
+      where: { email }
     });
 
     if (!user) {
-      console.warn(`[Express Backend Auth Audit] User found: false (Email: ${email})`);
       return res.status(400).json({ success: false, message: 'Invalid email or password.' });
     }
 
-    console.log(`[Express Backend Auth Audit] User found: true (ID: ${user.id}, Role: ${user.role})`);
-
     const isMatch = await bcrypt.compare(password, user.passwordHash);
-    console.log(`[Express Backend Auth Audit] Password validation result: ${isMatch}`);
 
     if (!isMatch) {
       return res.status(400).json({ success: false, message: 'Invalid email or password.' });
     }
 
-    console.log(`[Express Backend Auth Audit] Token creation in progress for User ID: ${user.id}`);
     sendTokenResponse(user, 200, req, res);
-
-    console.log(`[Express Backend Auth Audit] Login response sent successfully for email: ${user.email}`);
 
   } catch (error) {
     console.error('[Express Backend Login Error]', error);

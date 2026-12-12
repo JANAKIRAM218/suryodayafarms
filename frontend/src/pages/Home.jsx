@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Profiler } from 'react';
+import React, { useState, useEffect, useCallback, Profiler } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -23,7 +23,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import api from '../utils/api';
 import ProductCard from '../components/ProductCard';
-import { getOptimizedImageUrl, getImageSrcSet } from '../utils/imageOptimizer';
+import { getOptimizedImageUrl, getImageSrcSet, handleImageError, DEFAULT_FALLBACK_IMAGE } from '../utils/imageOptimizer';
 
 // Module & LocalStorage cache for instant SWR loading
 let homepageCache = null;
@@ -311,7 +311,7 @@ export default function Home() {
     }
   }, [heroesList]);
 
-  const loadHomepageData = async () => {
+  const loadHomepageData = useCallback(async () => {
     // If not cached, set loading state to true
     if (!homepageCache) {
       setIsLoading(true);
@@ -327,20 +327,6 @@ export default function Home() {
       const categoriesPromise = api.get('/products/categories');
       const settingsPromise = useSettingsStore.getState().fetchSettings();
 
-      const cartPromise = isAuthenticated
-        ? useCartStore.getState().fetchCart().catch(err => {
-          console.error("Failed to fetch cart:", err);
-          return null;
-        })
-        : Promise.resolve();
-
-      const wishlistPromise = isAuthenticated
-        ? useWishlistStore.getState().fetchWishlist().catch(err => {
-          console.error("Failed to fetch wishlist:", err);
-          return null;
-        })
-        : Promise.resolve();
-
       const testimonialsPromise = api.get('/public/testimonials')
         .catch(err => {
           console.error("Failed to fetch testimonials:", err);
@@ -348,13 +334,11 @@ export default function Home() {
         });
 
       // Load all in parallel using Promise.all
-      const [productsRes, cmsRes, categoriesRes, _settings, _cart, _wishlist, testimonialsRes] = await Promise.all([
+      const [productsRes, cmsRes, categoriesRes, _settings, testimonialsRes] = await Promise.all([
         productsPromise,
         cmsPromise,
         categoriesPromise,
         settingsPromise,
-        cartPromise,
-        wishlistPromise,
         testimonialsPromise
       ]);
 
@@ -470,7 +454,7 @@ export default function Home() {
       // Save to cache for SWR instant loads
       homepageCache = {
         productsList: mappedProducts,
-        homepageCategories: freshCategories.length > 0 ? freshCategories : homepageCategories,
+        homepageCategories: freshCategories.length > 0 ? freshCategories : (homepageCache?.homepageCategories || []),
         homepageCollections: freshCollections,
         heroesList: freshHeroes,
         sectionsSequence: freshOrder,
@@ -493,11 +477,11 @@ export default function Home() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadHomepageData();
-  }, [isAuthenticated]);
+  }, [loadHomepageData]);
 
   const handleAddToCart = async (product) => {
     const hasVariants = product.variants && product.variants.length > 0;
@@ -708,11 +692,12 @@ export default function Home() {
                     className={`relative overflow-hidden group shadow-sm border border-[#EAE4D8] transition-all duration-500 cursor-pointer ${spanClass} ${roundClass}`}
                   >
                     <img
-                      src={item.image}
+                      src={getOptimizedImageUrl(item.image, { width: 800, cropMode: 'fill' })}
                       srcSet={getImageSrcSet(item.image, { widths: [400, 800, 1500], cropMode: 'fill' })}
                       sizes={meta.isFeatured ? "(max-width: 640px) 100vw, 66vw" : "(max-width: 640px) 100vw, 33vw"}
                       alt={item.title}
                       loading="lazy"
+                      onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
                       className={`absolute inset-0 w-full h-full object-cover transition duration-700 ease-out ${hoverZoomClass} ${objectFocal}`}
                     />
                     <div className="absolute inset-0 z-10 pointer-events-none" style={{ background: overlay }} />
@@ -805,6 +790,7 @@ export default function Home() {
                         width={400}
                         height={300}
                         loading="lazy"
+                        onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                     ) : (
@@ -1196,6 +1182,7 @@ export default function Home() {
                     alt={activeProduct?.name || 'Suryodaya Product Packet'}
                     loading="eager"
                     fetchPriority="high"
+                    onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
                     width={800}
                     height={800}
                     className="h-[320px] sm:h-[380px] lg:h-[430px] xl:h-[480px] w-auto object-contain"
@@ -1242,8 +1229,9 @@ export default function Home() {
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <img
-                      src={resolvedFeaturedProduct.image || resolvedFeaturedProduct.images?.[0]?.url}
+                      src={getOptimizedImageUrl(resolvedFeaturedProduct.image || resolvedFeaturedProduct.images?.[0]?.url, { width: 40, height: 40, cropMode: 'fill' })}
                       alt={resolvedFeaturedProduct.name}
+                      onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
                       className="w-9 h-9 rounded-lg object-contain bg-[#FAF8F5] border border-[#EAE4D8]/50 p-1 shrink-0 filter drop-shadow-xs"
                     />
                     <div className="min-w-0">
@@ -1304,6 +1292,7 @@ export default function Home() {
                             src={getOptimizedImageUrl(imageSrc, { width: 400, cropMode: 'limit' })}
                             alt={displayName}
                             loading="lazy"
+                            onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
                             className="w-full h-full object-contain filter drop-shadow-sm"
                           />
                         ) : (
@@ -1351,6 +1340,7 @@ export default function Home() {
                     loading="eager"
                     fetchPriority="high"
                     fetchpriority="high"
+                    onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
                     width={400}
                     height={400}
                     className="h-full w-auto object-contain"
@@ -1385,7 +1375,12 @@ export default function Home() {
                     >
                       <div className="w-5 h-5 flex items-center justify-center shrink-0">
                         {imageSrc ? (
-                          <img src={getOptimizedImageUrl(imageSrc, { width: 400, cropMode: 'limit' })} alt={displayName} className="w-full h-full object-contain" />
+                          <img
+                            src={getOptimizedImageUrl(imageSrc, { width: 400, cropMode: 'limit' })}
+                            alt={displayName}
+                            onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
+                            className="w-full h-full object-contain"
+                          />
                         ) : (
                           <div className="w-5 h-5 rounded bg-stone-100 flex items-center justify-center text-[6px]">
                             {displayName[0]}
@@ -1475,8 +1470,9 @@ export default function Home() {
                 <div className="bg-white border border-[#EAE4D8] rounded-2xl p-3 shadow-md flex items-center justify-between gap-3 hover:scale-[1.01] transition-all duration-300 text-left">
                   <div className="flex items-center gap-3 min-w-0">
                     <img
-                      src={resolvedFeaturedProduct.image || resolvedFeaturedProduct.images?.[0]?.url}
+                      src={getOptimizedImageUrl(resolvedFeaturedProduct.image || resolvedFeaturedProduct.images?.[0]?.url, { width: 48, height: 48, cropMode: 'fill' })}
                       alt={resolvedFeaturedProduct.name}
+                      onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
                       className="w-11 h-11 rounded-xl object-contain bg-[#FAF8F5] border border-[#EAE4D8]/50 p-1 shrink-0 filter drop-shadow-xs"
                     />
                     <div className="min-w-0">
@@ -1704,6 +1700,7 @@ export default function Home() {
                   sizes="(max-width: 768px) 85vw, 33vw"
                   alt={coll.title}
                   loading="lazy"
+                  onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
                   className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] opacity-90 group-hover:opacity-85"
                 />
 
@@ -1870,6 +1867,7 @@ export default function Home() {
                         width={40}
                         height={40}
                         loading="lazy"
+                        onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -1907,6 +1905,7 @@ export default function Home() {
             width={1200}
             height={600}
             loading="lazy"
+            onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
             className="absolute inset-0 w-full h-full object-cover filter brightness-[0.45] scale-100 group-hover:scale-105 transition-transform duration-[2.5s] ease-out"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#2F3B0C]/40 via-[#1C2307]/85 to-[#0E1204]/95 z-0" />
@@ -2004,14 +2003,6 @@ export default function Home() {
       </div>
     );
   }
-
-  useEffect(() => {
-    // Dismiss skeleton within max 350ms to guarantee requirement 1
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 350);
-    return () => clearTimeout(timer);
-  }, []);
 
   if (isLoading && !homepageCache) {
     return <HomepageSkeleton />;

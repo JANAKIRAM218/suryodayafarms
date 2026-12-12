@@ -5,7 +5,7 @@ import { FiStar, FiHeart, FiSearch } from 'react-icons/fi';
 import { useCartStore } from '../store/useCartStore';
 import { useWishlistStore } from '../store/useWishlistStore';
 import { useAuthStore } from '../store/useAuthStore';
-import { getOptimizedImageUrl, getImageSrcSet } from '../utils/imageOptimizer';
+import { getOptimizedImageUrl, getImageSrcSet, handleImageError, DEFAULT_FALLBACK_IMAGE } from '../utils/imageOptimizer';
 
 const getCategoryEmoji = (name) => {
   const norm = (name || '').toLowerCase();
@@ -289,7 +289,7 @@ const ProductCard = memo(function ProductCard({ product, onQuickView }) {
             height={800}
             loading={index === 0 ? "lazy" : "eager"}
             onLoad={() => handleImageLoad(index)}
-            onError={(e) => handleImageError(e)}
+            onError={(e) => handleImageError(e, DEFAULT_FALLBACK_IMAGE)}
             className="absolute inset-0 w-full h-full object-contain p-3.5 filter drop-shadow-[0_8px_16px_rgba(0,0,0,0.12)] group-hover:scale-105 transition-opacity duration-600 ease-in-out product-card-image"
             style={{
               opacity: index === currentImageIndex ? 1 : 0,

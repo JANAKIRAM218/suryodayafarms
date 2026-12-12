@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { useAuthStore } from '../../store/useAuthStore';
 
 const AuthContext = createContext(null);
@@ -9,9 +9,13 @@ export const useOtpProvider = () => {
 
 export const AuthProvider = ({ children }) => {
   const checkAuth = useAuthStore((state) => state.checkAuth);
+  const hasInitializedAuth = useRef(false);
 
   useEffect(() => {
-    checkAuth();
+    if (!hasInitializedAuth.current) {
+      hasInitializedAuth.current = true;
+      checkAuth();
+    }
   }, [checkAuth]);
 
   return (

@@ -6,10 +6,101 @@ import cloudinary from '../utils/cloudinary.js';
 import { mapProduct, mapProducts } from '../utils/productMapper.js';
 
 const router = express.Router();
+const ALLOWED_AI_MODEL = 'google/gemini-2.5-flash';
+const MAX_AI_MESSAGES = 20;
+const MAX_AI_PAYLOAD_BYTES = 1024 * 1024;
+const MAX_AI_MESSAGE_CHARS = 750 * 1024;
+
+const isValidMessageContent = (content) => {
+  if (typeof content === 'string') {
+    return content.length <= MAX_AI_MESSAGE_CHARS;
+  }
+
+  if (!Array.isArray(content) || content.length === 0) {
+    return false;
+  }
+
+  return content.every((item) => {
+    if (item?.type === 'text') {
+      return typeof item.text === 'string' && item.text.length <= MAX_AI_MESSAGE_CHARS;
+    }
+
+    if (item?.type === 'image_url') {
+      const url = item.image_url?.url;
+      return typeof url === 'string' &&
+        (url.startsWith('data:image/') || /^https?:\/\//i.test(url));
+    }
+
+    return false;
+  });
+};
 
 // Apply auth protection to all administrative endpoints
 router.use(protect);
 router.use(adminOnly);
+
+// Secure server-side proxy for the admin AI assistant
+router.post('/ai/chat', async (req, res, next) => {
+  try {
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        message: 'AI assistant is not configured.'
+      });
+    }
+
+    const { model, messages } = req.body || {};
+    if (model !== ALLOWED_AI_MODEL || !Array.isArray(messages) ||
+      messages.length === 0 || messages.length > MAX_AI_MESSAGES) {
+      return res.status(400).json({
+        success: false,
+        message: 'A supported model and valid messages array are required.'
+      });
+    }
+
+    if (!messages.every((message) =>
+      message &&
+      ['system', 'user', 'assistant'].includes(message.role) &&
+      isValidMessageContent(message.content)
+    )) {
+      return res.status(400).json({
+        success: false,
+        message: 'Messages must use valid roles and content.'
+      });
+    }
+
+    if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > MAX_AI_PAYLOAD_BYTES) {
+      return res.status(413).json({
+        success: false,
+        message: 'AI request payload is too large.'
+      });
+    }
+
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'HTTP-Referer': process.env.APP_URL || 'https://suryodayafarms.com',
+        'X-Title': 'Suryodaya Farms CMS Assistant',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ model: ALLOWED_AI_MODEL, messages })
+    });
+
+    const responseData = await response.json();
+    if (!response.ok) {
+      return res.status(response.status).json({
+        success: false,
+        message: responseData.error?.message || 'AI provider request failed.'
+      });
+    }
+
+    res.status(200).json(responseData);
+  } catch (error) {
+    next(error);
+  }
+});
 
 // ================= 1. DASHBOARD ANALYTICS =================
 // GET /api/admin/analytics

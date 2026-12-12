@@ -4,7 +4,9 @@ import { useWishlistStore } from './useWishlistStore';
 import { useCartStore } from './useCartStore';
 import { useFeedbackStore } from './useFeedbackStore';
 
-export const useAuthStore = create((set, get) => ({
+let authRequest = null;
+
+export const useAuthStore = create((set) => ({
   user: null,
   isAuthenticated: false,
   isLoading: false,
@@ -80,18 +82,29 @@ export const useAuthStore = create((set, get) => ({
   },
 
   // 3. CHECK SESSIONS
-  checkAuth: async () => {
+  checkAuth: () => {
+    if (authRequest) return authRequest;
+
     set({ isLoading: true, error: null });
-    try {
-      const response = await api.get('/auth/me');
-      if (response.success && response.user) {
-        set({
-          user: response.user,
-          isAuthenticated: true,
-          isLoading: false,
-          isAuthChecked: true
-        });
-      } else {
+    authRequest = (async () => {
+      try {
+        const response = await api.get('/auth/me');
+        if (response.success && response.user) {
+          set({
+            user: response.user,
+            isAuthenticated: true,
+            isLoading: false,
+            isAuthChecked: true
+          });
+        } else {
+          set({
+            user: null,
+            isAuthenticated: false,
+            isLoading: false,
+            isAuthChecked: true
+          });
+        }
+      } catch {
         set({
           user: null,
           isAuthenticated: false,
@@ -99,14 +112,11 @@ export const useAuthStore = create((set, get) => ({
           isAuthChecked: true
         });
       }
-    } catch (error) {
-      set({
-        user: null,
-        isAuthenticated: false,
-        isLoading: false,
-        isAuthChecked: true
-      });
-    }
+    })().finally(() => {
+      authRequest = null;
+    });
+
+    return authRequest;
   },
 
   // 4. LOGOUT USER

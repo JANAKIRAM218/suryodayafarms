@@ -1,15 +1,7 @@
-import Razorpay from 'razorpay';
 import { PrismaClient } from '@prisma/client';
+import { getRazorpayClient } from '../utils/razorpay.js';
 
 const prisma = new PrismaClient();
-
-const razorpayKeyId = process.env.RAZORPAY_KEY_ID || 'rzp_live_TKPje1gjpvHTve';
-const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET || 'EQ7HfH1H5MRvb44z48C7w93X';
-
-export const razorpay = new Razorpay({
-  key_id: razorpayKeyId,
-  key_secret: razorpayKeySecret
-});
 
 /**
  * Executes a full or partial refund via official Razorpay Payments API
@@ -20,6 +12,7 @@ export const processRazorpayRefund = async ({ paymentId, amountInRupees, orderId
   }
 
   const amountInPaise = Math.round(Number(amountInRupees) * 100);
+  const razorpay = getRazorpayClient();
 
   console.log(`[RAZORPAY_REFUND] Initiating refund for Payment ID: ${paymentId}, Amount: ₹${amountInRupees} (${amountInPaise} paise), Order: #${orderNumber || orderId}...`);
 

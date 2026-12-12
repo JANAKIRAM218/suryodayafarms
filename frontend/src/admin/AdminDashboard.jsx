@@ -1789,17 +1789,9 @@ ${aiFilePdfText || aiSelectedFile.name}`
         ];
       }
 
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${import.meta.env.VITE_OPENROUTER_API_KEY || ''}`,
-          "HTTP-Referer": window.location.origin || "http://localhost:5173",
-          "X-Title": "Suryodaya Farms Product AI Generator",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: "google/gemini-2.5-flash",
-          messages: [
+      const responseData = await api.post('/admin/ai/chat', {
+        model: "google/gemini-2.5-flash",
+        messages: [
             {
               role: "system",
               content: `You are an expert D2C product copywriter and SEO content generator for Suryodaya Farms (a premium organic food and farming brand).
@@ -1839,11 +1831,8 @@ Ensure the output is strictly valid JSON without markdown formatting, code block
               role: "user",
               content: userContentPayload
             }
-          ]
-        })
+        ]
       });
-
-      const responseData = await response.json();
       if (!responseData.choices || responseData.choices.length === 0) {
         throw new Error(responseData.error?.message || "Invalid response from AI model.");
       }
@@ -2010,17 +1999,9 @@ Ensure the output is strictly valid JSON without markdown formatting, code block
     });
 
     try {
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${import.meta.env.VITE_OPENROUTER_API_KEY || ''}`,
-          "HTTP-Referer": window.location.origin || "http://localhost:5173",
-          "X-Title": "Suryodaya Farms CMS Assistant",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: "google/gemini-2.5-flash",
-          messages: [
+      const responseData = await api.post('/admin/ai/chat', {
+        model: "google/gemini-2.5-flash",
+        messages: [
             {
               role: "system",
               content: `You are an expert product copywriter and SEO content optimizer for Suryodaya Farms (a premium, organic dryland farming brand that delivers items like traditional ghee, natural honey, cold-pressed wood-ghani oils, organic staples).
@@ -2082,11 +2063,8 @@ Ensure confidence scores are numbers between 0 and 100. Always reply ONLY with r
               role: "user",
               content: contentToAnalyze
             }
-          ]
-        })
+        ]
       });
-
-      const responseData = await response.json();
       if (!responseData.choices || responseData.choices.length === 0) {
         throw new Error(responseData.error?.message || "Invalid OpenRouter response");
       }
